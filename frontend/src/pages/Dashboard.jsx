@@ -1,0 +1,66 @@
+import { useEffect, useState } from "react";
+import { useOutletContext } from "react-router-dom";
+import { api } from "../api.js";
+
+function AttendanceChart({ data }) {
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const pts = data.map((v, i) => `${30 + i * 50},${110 - v}`).join(" ");
+  return (
+    <svg viewBox="0 0 360 130" className="chart">
+      <polyline points={pts} fill="none" stroke="#2563eb" strokeWidth="2" />
+      {data.map((v, i) => (
+        <g key={i}>
+          <circle cx={30 + i * 50} cy={110 - v} r="3.5" fill="#2563eb" />
+          <text x={30 + i * 50} y="126" textAnchor="middle" fontSize="9" fill="#64748b">{days[i]}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+export default function Dashboard() {
+  const { user } = useOutletContext();
+  const [stats, setStats] = useState(null);
+  const [events, setEvents] = useState([]);
+  const [news, setNews] = useState([]);
+
+  useEffect(() => {
+    api("/dashboard").then(setStats);
+    api("/events").then(setEvents);
+    api("/announcements").then(setNews);
+  }, []);
+
+  if (!stats) return <p>Loading...</p>;
+  const cards = [
+    ["Courses", stats.courses], ["Assignments", stats.assignments],
+    ["Upcoming events", stats.events], ["Announcements", stats.announcements],
+  ];
+
+  return (
+    <>
+      <h1>Welcome back, {user.name}!</h1>
+      <p className="muted">Here's what's happening on campus today.</p>
+      <div className="grid4">
+        {cards.map(([label, n]) => (
+          <div className="card" key={label}><span className="muted">{label}</span><b className="big">{n}</b></div>
+        ))}
+      </div>
+      <div className="grid2">
+        <div className="card"><h3>Attendance this week</h3><AttendanceChart data={stats.attendance} /></div>
+        <div className="card">
+          <h3>Upcoming events</h3>
+          {events.length === 0 && <p className="muted">No events yet. Add one from the Events page.</p>}
+          {events.slice(0, 4).map((e) => (
+            <div className="row" key={e.id}><div><b>{e.title}</b><br /><small className="muted">{e.date} {e.time}</small></div><span className="tag">{e.tag}</span></div>
+          ))}
+        </div>
+      </div>
+      <div className="card">
+        <h3>Recent announcements</h3>
+        {news.slice(0, 4).map((a) => (
+          <div className="row" key={a.id}><div><b>{a.title}</b><br /><small className="muted">{a.body}</small></div><small className="muted">{a.created}</small></div>
+        ))}
+      </div>
+    </>
+  );
+}
