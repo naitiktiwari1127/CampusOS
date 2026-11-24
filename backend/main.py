@@ -43,6 +43,13 @@ class Announcement(Base):
     title = Column(String); body = Column(String)
     created = Column(String, default=lambda: str(dt.date.today()))
 
+class Attendance(Base):
+    __tablename__ = "attendance"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer)
+    date = Column(String)       # e.g. "2026-11-24"
+    present = Column(Integer)   # 1 = present, 0 = absent
+
 Base.metadata.create_all(engine)
 
 # ---------- Schemas (what the API accepts) ----------
@@ -51,6 +58,7 @@ class AssignmentIn(BaseModel): title: str; course: str; due: str
 class EventIn(BaseModel): title: str; date: str; time: str = ""; tag: str = "College"
 class AnnouncementIn(BaseModel): title: str; body: str = ""
 class RegisterIn(BaseModel): name: str; email: str; password: str
+class MarkIn(BaseModel): present: bool = True
 
 # ---------- Auth helpers ----------
 def hash_pw(pw, salt=None):
@@ -61,7 +69,8 @@ def check_pw(pw, stored):
     return hash_pw(pw, stored.split("$")[0]) == stored
 
 def make_token(email):
-    return jwt.encode({"sub": email, "exp": dt.datetime.utcnow() + dt.timedelta(days=1)}, SECRET, "HS256")
+    exp = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+    return jwt.encode({"sub": email, "exp": exp}, SECRET, "HS256")
 
 def get_db():
     db = SessionLocal()
@@ -84,7 +93,11 @@ def to_dict(row):
 
 # ---------- App ----------
 app = FastAPI(title="CampusOS API")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174"],
+    allow_methods=["*"], allow_headers=["*"],
+)
 
 @app.post("/auth/register")
 def register(data: RegisterIn, db=Depends(get_db)):
@@ -105,6 +118,27 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db=Depends(get_db)):
 def me(user=Depends(current_user)):
     return to_dict(user)
 
+# ---------- Attendance ----------
+def week_attendance(db):
+    """Attendance % for each day, Monday to Sunday of this week."""
+    today = dt.date.today()
+    monday = today - dt.timedelta(days=today.weekday())
+    result = []
+    for i in range(7):
+        day = str(monday + dt.timedelta(days=i))
+        rows = db.query(Attendance).filter_by(date=day).all()
+        result.append(round(100 * sum(r.present for r in rows) / len(rows)) if rows else 0)
+    return result
+
+@app.post("/attendance/mark")
+def mark_attendance(data: MarkIn, db=Depends(get_db), user=Depends(current_user)):
+    today = str(dt.date.today())
+    row = db.query(Attendance).filter_by(user_id=user.id, date=today).first()
+    if row: row.present = int(data.present)
+    else: db.add(Attendance(user_id=user.id, date=today, present=int(data.present)))
+    db.commit()
+    return {"ok": True}
+
 @app.get("/dashboard")
 def dashboard(db=Depends(get_db), user=Depends(current_user)):
     return {
@@ -112,8 +146,7 @@ def dashboard(db=Depends(get_db), user=Depends(current_user)):
         "assignments": db.query(Assignment).count(),
         "events": db.query(Event).count(),
         "announcements": db.query(Announcement).count(),
-        # sample data for now; later build a real Attendance table
-        "attendance": [75, 80, 82, 75, 72, 55, 63],
+        "attendance": week_attendance(db),
     }
 
 # One loop creates list / add / delete routes for each table

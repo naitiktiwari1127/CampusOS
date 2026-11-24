@@ -24,11 +24,18 @@ export default function Dashboard() {
   const [events, setEvents] = useState([]);
   const [news, setNews] = useState([]);
 
+  const loadStats = () => api("/dashboard").then(setStats);
+
   useEffect(() => {
-    api("/dashboard").then(setStats);
+    loadStats();
     api("/events").then(setEvents);
     api("/announcements").then(setNews);
   }, []);
+
+  async function mark(present) {
+    await api("/attendance/mark", { method: "POST", body: { present } });
+    loadStats();
+  }
 
   if (!stats) return <p>Loading...</p>;
   const cards = [
@@ -46,7 +53,12 @@ export default function Dashboard() {
         ))}
       </div>
       <div className="grid2">
-        <div className="card"><h3>Attendance this week</h3><AttendanceChart data={stats.attendance} /></div>
+        <div className="card">
+          <h3>Attendance this week</h3>
+          <AttendanceChart data={stats.attendance} />
+          <button className="btn" onClick={() => mark(true)}>Mark me present today</button>{" "}
+          <button className="link" onClick={() => mark(false)}>Mark absent</button>
+        </div>
         <div className="card">
           <h3>Upcoming events</h3>
           {events.length === 0 && <p className="muted">No events yet. Add one from the Events page.</p>}
