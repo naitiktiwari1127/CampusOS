@@ -11,7 +11,9 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 # DATABASE_URL=postgresql://user:pass@localhost:5432/campusos
 DB_URL = os.getenv("DATABASE_URL", "sqlite:///./campusos.db")
 if DB_URL.startswith("postgres://"):
-    DB_URL = DB_URL.replace("postgres://", "postgresql://", 1)
+    DB_URL = DB_URL.replace("postgres://", "postgresql+psycopg2://", 1)
+elif DB_URL.startswith("postgresql://"):
+    DB_URL = DB_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
 SECRET = os.getenv("SECRET_KEY", "change-me-in-production")
 engine = create_engine(DB_URL, connect_args={"check_same_thread": False} if DB_URL.startswith("sqlite") else {})
 SessionLocal = sessionmaker(bind=engine)
