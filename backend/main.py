@@ -33,7 +33,7 @@ class Assignment(Base):
     __tablename__ = "assignments"
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer)
-    title = Column(String); course = Column(String); due = Column(String)
+    title = Column(String); course = Column(String); due = Column(String)   # due = "YYYY-MM-DD"
     done = Column(Integer, default=0)   # 0 = pending, 1 = finished
 
 class Event(Base):
@@ -42,7 +42,7 @@ class Event(Base):
     user_id = Column(Integer)
     title = Column(String); date = Column(String); time = Column(String); tag = Column(String)
 
-class Announcement(Base):
+class Announcement(Base):   # shown as "Notes" in the app
     __tablename__ = "announcements"
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer)
@@ -153,6 +153,30 @@ def dashboard(db=Depends(get_db), user=Depends(current_user)):
         "events": db.query(Event).filter_by(user_id=user.id).count(),
         "announcements": db.query(Announcement).filter_by(user_id=user.id).count(),
         "attendance": week_attendance(db, user),
+    }
+
+# ---------- Profile ----------
+@app.get("/profile")
+def profile(db=Depends(get_db), user=Depends(current_user)):
+    today = str(dt.date.today())
+    marks = db.query(Attendance).filter_by(user_id=user.id).all()
+    present = sum(m.present or 0 for m in marks)
+    tasks = db.query(Assignment).filter_by(user_id=user.id).all()
+    return {
+        "name": user.name,
+        "email": user.email,
+        "attendance": {
+            "present": present,
+            "absent": len(marks) - present,
+            "total": len(marks),
+            "percent": round(100 * present / len(marks)) if marks else 0,
+        },
+        "courses": db.query(Course).filter_by(user_id=user.id).count(),
+        "tasks": {
+            "done": sum(1 for t in tasks if t.done),
+            "pending": sum(1 for t in tasks if not t.done),
+            "overdue": sum(1 for t in tasks if not t.done and t.due and t.due < today),
+        },
     }
 
 # One loop creates list / add / delete routes for each table.
