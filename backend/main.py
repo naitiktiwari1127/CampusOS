@@ -10,6 +10,8 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 # SQLite by default (zero setup). For PostgreSQL set:
 # DATABASE_URL=postgresql://user:pass@localhost:5432/campusos
 DB_URL = os.getenv("DATABASE_URL", "sqlite:///./campusos.db")
+if DB_URL.startswith("postgres://"):
+    DB_URL = DB_URL.replace("postgres://", "postgresql://", 1)
 SECRET = os.getenv("SECRET_KEY", "change-me-in-production")
 engine = create_engine(DB_URL, connect_args={"check_same_thread": False} if DB_URL.startswith("sqlite") else {})
 SessionLocal = sessionmaker(bind=engine)
@@ -99,9 +101,14 @@ def to_dict(row):
 
 # ---------- App ----------
 app = FastAPI(title="CampusOS API")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "")
+origins = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174"]
+if FRONTEND_URL:
+    origins.append(FRONTEND_URL.rstrip("/"))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174"],
+    allow_origins=origins,
     allow_methods=["*"], allow_headers=["*"],
 )
 

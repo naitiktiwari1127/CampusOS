@@ -1,5 +1,6 @@
-// All backend calls live here. Change API if your backend runs elsewhere.
-const API = "http://127.0.0.1:8000";
+// All backend calls live here.
+// Locally it talks to your Mac's backend; on Vercel, VITE_API_URL points to the live one.
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 export async function api(path, { method = "GET", body, form } = {}) {
   const headers = {};
