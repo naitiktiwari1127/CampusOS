@@ -22,14 +22,14 @@ export default function Dashboard() {
   const { user } = useOutletContext();
   const [stats, setStats] = useState(null);
   const [events, setEvents] = useState([]);
-  const [news, setNews] = useState([]);
+  const [notes, setNotes] = useState([]);
 
   const loadStats = () => api("/dashboard").then(setStats);
 
   useEffect(() => {
     loadStats();
     api("/events").then(setEvents);
-    api("/announcements").then(setNews);
+    api("/announcements").then(setNotes); // "announcements" is the API path; the UI calls them Notes
   }, []);
 
   async function mark(present) {
@@ -39,14 +39,14 @@ export default function Dashboard() {
 
   if (!stats) return <p>Loading...</p>;
   const cards = [
-    ["Courses", stats.courses], ["Assignments", stats.assignments],
-    ["Upcoming events", stats.events], ["Announcements", stats.announcements],
+    ["Courses", stats.courses], ["Pending assignments", stats.assignments],
+    ["Upcoming events", stats.events], ["Notes", stats.announcements],
   ];
 
   return (
     <>
       <h1>Welcome back, {user.name}!</h1>
-      <p className="muted">Here's what's happening on campus today.</p>
+      <p className="muted">Here's what's on your plate today.</p>
       <div className="grid4">
         {cards.map(([label, n]) => (
           <div className="card" key={label}><span className="muted">{label}</span><b className="big">{n}</b></div>
@@ -68,9 +68,10 @@ export default function Dashboard() {
         </div>
       </div>
       <div className="card">
-        <h3>Recent announcements</h3>
-        {news.slice(0, 4).map((a) => (
-          <div className="row" key={a.id}><div><b>{a.title}</b><br /><small className="muted">{a.body}</small></div><small className="muted">{a.created}</small></div>
+        <h3>Recent notes</h3>
+        {notes.length === 0 && <p className="muted">No notes yet. Add one from the Notes page.</p>}
+        {notes.slice(0, 4).map((n) => (
+          <div className="row" key={n.id}><div><b>{n.title}</b><br /><small className="muted">{n.body}</small></div><small className="muted">{n.created}</small></div>
         ))}
       </div>
     </>

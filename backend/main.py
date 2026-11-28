@@ -16,6 +16,7 @@ SessionLocal = sessionmaker(bind=engine)
 Base = declarative_base()
 
 # ---------- Tables ----------
+# Every table except User has user_id, so each row belongs to one student.
 class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True)
@@ -25,21 +26,26 @@ class User(Base):
 class Course(Base):
     __tablename__ = "courses"
     id = Column(Integer, primary_key=True)
+    user_id = Column(Integer)
     name = Column(String); code = Column(String); credits = Column(Integer)
 
 class Assignment(Base):
     __tablename__ = "assignments"
     id = Column(Integer, primary_key=True)
+    user_id = Column(Integer)
     title = Column(String); course = Column(String); due = Column(String)
+    done = Column(Integer, default=0)   # 0 = pending, 1 = finished
 
 class Event(Base):
     __tablename__ = "events"
     id = Column(Integer, primary_key=True)
+    user_id = Column(Integer)
     title = Column(String); date = Column(String); time = Column(String); tag = Column(String)
 
 class Announcement(Base):
     __tablename__ = "announcements"
     id = Column(Integer, primary_key=True)
+    user_id = Column(Integer)
     title = Column(String); body = Column(String)
     created = Column(String, default=lambda: str(dt.date.today()))
 
@@ -118,16 +124,16 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db=Depends(get_db)):
 def me(user=Depends(current_user)):
     return to_dict(user)
 
-# ---------- Attendance ----------
-def week_attendance(db):
-    """Attendance % for each day, Monday to Sunday of this week."""
+# ---------- Attendance (personal) ----------
+def week_attendance(db, user):
+    """This student's attendance for each day, Monday to Sunday (100 = present)."""
     today = dt.date.today()
     monday = today - dt.timedelta(days=today.weekday())
     result = []
     for i in range(7):
         day = str(monday + dt.timedelta(days=i))
-        rows = db.query(Attendance).filter_by(date=day).all()
-        result.append(round(100 * sum(r.present for r in rows) / len(rows)) if rows else 0)
+        row = db.query(Attendance).filter_by(user_id=user.id, date=day).first()
+        result.append(100 if row and row.present else 0)
     return result
 
 @app.post("/attendance/mark")
@@ -142,28 +148,32 @@ def mark_attendance(data: MarkIn, db=Depends(get_db), user=Depends(current_user)
 @app.get("/dashboard")
 def dashboard(db=Depends(get_db), user=Depends(current_user)):
     return {
-        "courses": db.query(Course).count(),
-        "assignments": db.query(Assignment).count(),
-        "events": db.query(Event).count(),
-        "announcements": db.query(Announcement).count(),
-        "attendance": week_attendance(db),
+        "courses": db.query(Course).filter_by(user_id=user.id).count(),
+        "assignments": db.query(Assignment).filter_by(user_id=user.id, done=0).count(),
+        "events": db.query(Event).filter_by(user_id=user.id).count(),
+        "announcements": db.query(Announcement).filter_by(user_id=user.id).count(),
+        "attendance": week_attendance(db, user),
     }
 
-# One loop creates list / add / delete routes for each table
+# One loop creates list / add / delete routes for each table.
+# Every route only touches rows where user_id matches the logged-in student.
 def crud(path, Model, Schema):
     @app.get(f"/{path}", name=f"list_{path}")
     def list_(db=Depends(get_db), user=Depends(current_user)):
-        return [to_dict(r) for r in db.query(Model).order_by(Model.id.desc()).all()]
+        rows = db.query(Model).filter_by(user_id=user.id).order_by(Model.id.desc()).all()
+        return [to_dict(r) for r in rows]
 
     @app.post(f"/{path}", name=f"add_{path}")
     def add(data: Schema, db=Depends(get_db), user=Depends(current_user)):
-        row = Model(**data.model_dump()); db.add(row); db.commit(); db.refresh(row)
+        row = Model(**data.model_dump(), user_id=user.id)
+        db.add(row); db.commit(); db.refresh(row)
         return to_dict(row)
 
     @app.delete(f"/{path}/{{item_id}}", name=f"delete_{path}")
     def delete(item_id: int, db=Depends(get_db), user=Depends(current_user)):
         row = db.get(Model, item_id)
-        if not row: raise HTTPException(404, "Not found")
+        if not row or row.user_id != user.id:
+            raise HTTPException(404, "Not found")
         db.delete(row); db.commit()
         return {"ok": True}
 
@@ -172,16 +182,12 @@ crud("assignments", Assignment, AssignmentIn)
 crud("events", Event, EventIn)
 crud("announcements", Announcement, AnnouncementIn)
 
-# ---------- Seed demo data ----------
-with SessionLocal() as db:
-    if not db.query(Course).count():
-        db.add_all([
-            Course(name="Data Structures using Python", code="CS201", credits=4),
-            Course(name="Discrete Mathematics", code="MA101", credits=3),
-            Event(title="CodeSprint 2026", date="2026-05-24", time="10:00 AM - 5:00 PM", tag="College"),
-            Event(title="AI/ML Workshop", date="2026-05-27", time="2:00 PM - 4:00 PM", tag="Technical"),
-            Announcement(title="Mid Semester Exams Schedule", body="Exams from June 10 to June 20."),
-            Announcement(title="Hackathon Registrations Open!", body="Register your team before May 30."),
-            Assignment(title="Linked List Lab", course="CS201", due="2026-12-01"),
-        ])
-        db.commit()
+# Tick / untick an assignment
+@app.post("/assignments/{item_id}/toggle")
+def toggle_assignment(item_id: int, db=Depends(get_db), user=Depends(current_user)):
+    row = db.get(Assignment, item_id)
+    if not row or row.user_id != user.id:
+        raise HTTPException(404, "Not found")
+    row.done = 0 if row.done else 1
+    db.commit()
+    return to_dict(row)

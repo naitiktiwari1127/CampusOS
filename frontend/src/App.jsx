@@ -10,7 +10,7 @@ const pages = {
   courses: { title: "Courses", fields: ["name", "code", "credits"], show: ["name", "code", "credits"] },
   assignments: { title: "Assignments", fields: ["title", "course", "due"], show: ["title", "course", "due"] },
   events: { title: "Events", fields: ["title", "date", "time", "tag"], show: ["title", "date", "time", "tag"] },
-  announcements: { title: "Announcements", fields: ["title", "body"], show: ["title", "body", "created"] },
+  announcements: { title: "Notes", fields: ["title", "body"], show: ["title", "body", "created"] },
 };
 
 function Layout() {
